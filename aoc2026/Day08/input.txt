@@ -1,0 +1,3 @@
+Seed: grbnkwpq
+Password start: 1349
+Password length: 16
