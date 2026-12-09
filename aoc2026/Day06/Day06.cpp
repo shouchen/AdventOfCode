@@ -109,7 +109,7 @@ void rotate_grid(std::vector<std::vector<int>> &grid)
         std::reverse(row.begin(), row.end());
 }
 
-// NOTE: This return x,y cartesian coordinates, not row,col
+// NOTE: This returns x,y cartesian coordinates, not row,col
 auto find_in_grid(const std::vector<std::vector<int>> &grid, int value)
 {
     for (auto row = 0; row < grid.size(); ++row)

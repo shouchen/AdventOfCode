@@ -3,13 +3,14 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="Day01/Day01.vcxproj" />
-  <Project Path="Day02/Day02.vcxproj" />
-  <Project Path="Day03/Day03.vcxproj" />
-  <Project Path="Day04/Day04.vcxproj" />
-  <Project Path="Day05/Day05.vcxproj" />
-  <Project Path="Day06/Day06.vcxproj" />
-  <Project Path="Day07/Day07.vcxproj" />
-  <Project Path="Day08/Day08.vcxproj" />
-  <Project Path="Day09/Day09.vcxproj" />
+  <Project Path="Day01/Day01.vcxproj" Id="99c95d63-cbab-4ef6-94f1-fd366ecb609d" />
+  <Project Path="Day02/Day02.vcxproj" Id="545585f9-d429-42c0-863a-0db9fd4bd8fa" />
+  <Project Path="Day03/Day03.vcxproj" Id="79d49b3b-6df8-456d-bae8-ad56b492afe4" />
+  <Project Path="Day04/Day04.vcxproj" Id="c2f24b1f-1d62-45af-aa5e-be349b98c780" />
+  <Project Path="Day05/Day05.vcxproj" Id="f8d7e6ff-447a-4174-9e9e-4b96a5693f79" />
+  <Project Path="Day06/Day06.vcxproj" Id="b730876f-6aea-42ff-809e-8636c3ce22b5" />
+  <Project Path="Day07/Day07.vcxproj" Id="bba523e4-e56a-4b42-ad4a-012b4e79567f" />
+  <Project Path="Day08/Day08.vcxproj" Id="eedd8092-0a1e-4cee-8cbf-910e7f7139a7" />
+  <Project Path="Day09/Day09.vcxproj" Id="a2961301-9ecd-420e-b652-b908354b3728" />
+  <Project Path="Day10/Day10.vcxproj" Id="5a91e449-5ecc-4c13-a9cb-800afc8fe763" />
 </Solution>
