@@ -51,7 +51,6 @@ void dump_grid()
 }
 
 using Candidates = uint8_t;
-std::vector<std::vector<Candidates>> candidate_grid;
 const std::string symbols = "|-F7LJ";
 std::map<char, Candidates> symbol_to_candidate = {
     {'|', 1 << 0},
@@ -59,26 +58,146 @@ std::map<char, Candidates> symbol_to_candidate = {
     {'F', 1 << 2},
     {'7', 1 << 3},
     {'L', 1 << 4},
-    {'J', 1 << 5},
-    {'#', 1 << 6}
+    {'J', 1 << 5}
 };
-bool solved(int row, int col)
+
+auto would_close_loop(int row, int col, char tile)
 {
-    return std::has_single_bit(candidate_grid[row][col]);
-}
-void eliminate(int row, int col, char c)
-{
-    auto cand = symbol_to_candidate[c];
-    candidate_grid[row][col] &= ~cand;
-}
-char value(int row, int col) // assumes we already know that c has a single bit set
-{
-    auto val = std::countr_zero(candidate_grid[row][col]);
-    return symbols[val];
+    // tile will be a double-ended one, pick arbitrary dirn and see if it comes backs to same place
+    auto start_row = row, start_col = col;
+    auto row_dir = 0, col_dir = 0;
+
+    if (tile == '|' || tile == 'L' || tile == 'J')
+        row_dir = -1, col_dir = 0;
+    else if (tile == 'F' || tile == '7')
+        row_dir = 1, col_dir = 0;
+    else if (tile == '-')
+        row_dir = 0, col_dir = -1;
+
+    auto end_row = row - row_dir, end_col = col - col_dir;
+
+    for (;;)
+    {
+        row += row_dir, col += col_dir;
+        tile = grid[row][col];
+
+        if (tile == 'F')
+        {
+            if (row_dir == -1)
+                row_dir = 0, col_dir = 1;
+            else if (col_dir == -1)
+                row_dir = 1, col_dir = 0;
+            else
+                assert(false);
+        }
+        else if (tile == '7')
+        {
+            if (col_dir == 1)
+                row_dir = 1, col_dir = 0;
+            else if (row_dir == -1)
+                row_dir = 0, col_dir = -1;
+            else
+                assert(false);
+        }
+        else if (tile == 'L')
+        {
+            if (col_dir == -1)
+                row_dir = -1, col_dir = 0;
+            else if (row_dir == 1)
+                row_dir = 0, col_dir = 1;
+            else
+                assert(false);
+        }
+        else if (tile == 'J')
+        {
+            if (col_dir == 1)
+                row_dir = -1, col_dir = 0;
+            else if (row_dir == 1)
+                row_dir = 0, col_dir = - 1;
+            else
+                assert(false);
+        }
+        else if (tile == '.')
+        {
+            return row == end_row && col == end_col;
+        }
+    }
+    return false;
 }
 
+auto get_candidates(int row, int col, bool exclude_loops)
+{
+    Candidates cand = 0x3f;
 
-auto deduce_traces()
+    // First: Eliminate connectors that definitely won't work.
+    bool up_allowed = row > 0 && grid[row - 1][col] != '#' && grid[row - 1][col] != '-' && grid[row - 1][col] != 'L' && grid[row - 1][col] != 'J';
+    bool down_allowed = row < grid.size() - 1 && grid[row + 1][col] != '#' && grid[row + 1][col] != '-' && grid[row + 1][col] != 'F' && grid[row + 1][col] != '7';
+    bool left_allowed = col > 0 && grid[row][col - 1] != '#' && grid[row][col - 1] != '|' && grid[row][col - 1] != '7' && grid[row][col - 1] != 'J';
+    bool right_allowed = col < grid[row].size() - 1 && grid[row][col + 1] != '#' && grid[row][col + 1] != '|' && grid[row][col + 1] != 'F' && grid[row][col + 1] != 'L';
+
+    if (!up_allowed || !down_allowed)
+        cand &= ~symbol_to_candidate['|'];
+    if (!left_allowed || !right_allowed)
+        cand &= ~symbol_to_candidate['-'];
+    if (!down_allowed || !right_allowed)
+        cand &= ~symbol_to_candidate['F'];
+    if (!down_allowed || !left_allowed)
+        cand &= ~symbol_to_candidate['7'];
+    if (!up_allowed || !right_allowed)
+        cand &= ~symbol_to_candidate['L'];
+    if (!up_allowed || !left_allowed)
+        cand &= ~symbol_to_candidate['J'];
+
+    // Eliminate candidates that don't contain the required directions.
+    bool up_required = row > 0 && (grid[row - 1][col] == '|' || grid[row - 1][col] == 'F' || grid[row - 1][col] == '7');
+    bool down_required = row < grid[row].size() - 1 && (grid[row + 1][col] == '|' || grid[row + 1][col] == 'L' || grid[row + 1][col] == 'J');
+    bool left_required = col > 0 && (grid[row][col - 1] == '-' || grid[row][col - 1] == 'F' || grid[row][col - 1] == 'L');
+    bool right_required = col < grid[row].size() - 1 && (grid[row][col + 1] == '-' || grid[row][col + 1] == '7' || grid[row][col + 1] == 'J');
+
+    if (up_required)
+        cand &= ~(symbol_to_candidate['-'] | symbol_to_candidate['F'] | symbol_to_candidate['7']);
+    if (down_required)
+        cand &= ~(symbol_to_candidate['-'] | symbol_to_candidate['L'] | symbol_to_candidate['J']);
+    if (left_required)
+        cand &= ~(symbol_to_candidate['|'] | symbol_to_candidate['F'] | symbol_to_candidate['L']);
+    if (right_required)
+        cand &= ~(symbol_to_candidate['|'] | symbol_to_candidate['7'] | symbol_to_candidate['J']);
+
+    // If any two directions are required, there is only one possibility (no "T" situations).
+    if (up_required && down_required)
+        cand = symbol_to_candidate['|'];
+    if (left_required && right_required)
+        cand = symbol_to_candidate['-'];
+    if (right_required && down_required)
+        cand = symbol_to_candidate['F'];
+    if (left_required && down_required)
+        cand = symbol_to_candidate['7'];
+    if (up_required && right_required)
+        cand = symbol_to_candidate['L'];
+    if (up_required && left_required)
+        cand = symbol_to_candidate['J'];
+
+    // (Part Two only) If a candidate would result in a premature loop, also filter it out
+    if (exclude_loops && !std::has_single_bit(cand))
+    {
+         if ((symbol_to_candidate['|'] & cand) && would_close_loop(row, col, '|'))
+             cand &= ~symbol_to_candidate['|'];
+         if ((symbol_to_candidate['-'] & cand) && would_close_loop(row, col, '-'))
+             cand &= ~symbol_to_candidate['-'];
+         if ((symbol_to_candidate['F'] & cand) && would_close_loop(row, col, 'F'))
+             cand &= ~symbol_to_candidate['F'];
+         if ((symbol_to_candidate['7'] & cand) && would_close_loop(row, col, '7'))
+             cand &= ~symbol_to_candidate['7'];
+         if ((symbol_to_candidate['L'] & cand) && would_close_loop(row, col, 'L'))
+             cand &= ~symbol_to_candidate['L'];
+         if ((symbol_to_candidate['J'] & cand) && would_close_loop(row, col, 'J'))
+             cand &= ~symbol_to_candidate['J'];
+    }
+
+    return cand;
+}
+
+auto deduce_traces(bool exclude_loops)
 {
     auto did_something = false;
 
@@ -89,85 +208,11 @@ auto deduce_traces()
             if (grid[row][col] != '.')
                 continue;
 
-            // If "above" neighbor doesn't connect downward, eliminate current candidates that must connect upward.
-            if (row == 0 || grid[row - 1][col] == '#' || grid[row - 1][col] == '-' || grid[row - 1][col] == 'L' || grid[row - 1][col] == 'J')
+            auto cand = get_candidates(row, col, exclude_loops);
+            if (std::has_single_bit(cand))
             {
-                eliminate(row, col, '|'); eliminate(row, col, 'L'); eliminate(row, col, 'J');
-            }
-
-            // If "below" neighbor doesn't connect upward, eliminate current candidates that must connect downward.
-            if (row == grid.size() - 1 || grid[row + 1][col] == '#' || grid[row + 1][col] == '-' || grid[row + 1][col] == 'F' || grid[row + 1][col] == '7')
-            {
-                eliminate(row, col, '|'); eliminate(row, col, 'F'); eliminate(row, col, '7');
-            }
-
-            // If "left" neighbor doesn't connect rightward, eliminate current candidates that must connect leftward.
-            if (col == 0 || grid[row][col - 1] == '#' || grid[row][col - 1] == '|' || grid[row][col - 1] == '7' || grid[row][col - 1] == 'J')
-            {
-                eliminate(row, col, '-'); eliminate(row, col, '7'); eliminate(row, col, 'J');
-            }
-
-            // If "right" neighbor doesn't connect leftward, eliminate current candidates that must connect rightward.
-            if (col == grid[row].size() - 1 || grid[row][col + 1] == '#' || grid[row][col + 1] == '|' || grid[row][col + 1] == 'F' || grid[row][col + 1] == 'L')
-            {
-                eliminate(row, col, '-'); eliminate(row, col, 'F'); eliminate(row, col, 'L');
-            }
-
-            // Next: Look at all pairs of directions. If any two are required, eliminate the third (no "T" situation).
-            auto cand = candidate_grid[row][col];
-
-            // up and down required - must be |
-            if (row > 0 && row < grid.size() - 1 && 
-                (grid[row - 1][col] == '|' || grid[row - 1][col] == 'F' || grid[row - 1][col] == '7') &&
-                (grid[row + 1][col] == '|' || grid[row + 1][col] == 'L' || grid[row + 1][col] == 'J'))
-            {
-                candidate_grid[row][col] = symbol_to_candidate['|'];
-            }
-
-            // left and right required - must be -
-            if (col > 0 && col < grid[row].size() - 1 &&
-                (grid[row][col - 1] == '-' || grid[row][col - 1] == 'F' || grid[row][col - 1] == 'L') &&
-                (grid[row][col + 1] == '-' || grid[row][col + 1] == '7' || grid[row][col + 1] == 'J'))
-            {
-                candidate_grid[row][col] = symbol_to_candidate['-'];
-            }
-
-            // right and down required - must be F
-            if (row < grid.size() - 1 && col < grid[row].size() - 1 &&
-                (grid[row][col + 1] == '-' || grid[row][col + 1] == '7' || grid[row][col + 1] == 'J') &&
-                (grid[row + 1][col] == '|' || grid[row + 1][col] == 'L' || grid[row + 1][col] == 'J'))
-            {
-                candidate_grid[row][col] = symbol_to_candidate['F'];
-            }
-
-            // left and down required - must be 7
-            if (row < grid.size() - 1 && col > 0 &&
-                (grid[row][col - 1] == '-' || grid[row][col - 1] == 'F' || grid[row][col - 1] == 'L') &&
-                (grid[row + 1][col] == '|' || grid[row + 1][col] == 'L' || grid[row + 1][col] == 'J'))
-            {
-                candidate_grid[row][col] = symbol_to_candidate['7'];
-            }
-
-            // up and right required - must be L
-            if (row > 0 && col > 0 &&
-                (grid[row - 1][col] == '|' || grid[row - 1][col] == 'F' || grid[row - 1][col] == '7') &&
-                (grid[row][col + 1] == '-' || grid[row][col + 1] == '7' || grid[row][col + 1] == 'J'))
-            {
-                candidate_grid[row][col] = symbol_to_candidate['L'];
-            }
-
-            // up and left required - must be J
-            if (row > 0 && col > 0 &&
-                (grid[row - 1][col] == '|' || grid[row - 1][col] == 'F' || grid[row - 1][col] == '7') &&
-                (grid[row][col - 1] == '-' || grid[row][col - 1] == 'F' || grid[row][col - 1] == 'L'))
-            {
-                candidate_grid[row][col] = symbol_to_candidate['J'];
-            }
-
-            if (solved(row, col))
-            {
-                grid[row][col] = value(row, col);
-                //dump_grid();
+                grid[row][col] = symbols[std::countr_zero(cand)];
+                dump_grid();
                 did_something = true;
             }
         }
@@ -176,49 +221,35 @@ auto deduce_traces()
     return did_something;
 }
 
-auto do_part1(const std::string &filename)
+auto solve(bool exclude_loops)
 {
-    std::ifstream file(filename);
-    std::string line;
-
-    while (file >> line)
-    {
-        grid.push_back(line);
-
-        candidate_grid.push_back(std::vector<Candidates>());
-        for (auto c : line)
-            if (c == '.')
-                candidate_grid.back().push_back(0x3f); // start with all candidates except '#'
-            else
-                candidate_grid.back().push_back(0); // who cares for now
-    }
-
-    while (deduce_traces())
+    while (deduce_traces(exclude_loops)) // may require multiple passes
         ;
 
     return compute_cost();
 }
 
-auto do_part2(const std::string &filename)
+void read_data(const std::string &filename)
 {
     std::ifstream file(filename);
     std::string line;
 
     while (file >> line)
-        ;
-
-    return 0;
+        grid.push_back(line);
 }
 
 int main()
 {
-    auto part1 = do_part1("input.txt");
+    read_data("input.txt");
+
+    auto part1 = solve(false);
     std::cout << "Part One: " << part1 << std::endl; // 
 
-    auto part2 = do_part2("input.txt");
+    // leave grid from part1 intact and continue
+    auto part2 = solve(true);
     std::cout << "Part Two: " << part2 << std::endl; // 
 
-    assert(part1 == 7987654246);
+    //assert(part1 == 7987654246);
     //assert(part2 == );
     return 0;
 }

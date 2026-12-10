@@ -13,4 +13,5 @@
   <Project Path="Day08/Day08.vcxproj" Id="eedd8092-0a1e-4cee-8cbf-910e7f7139a7" />
   <Project Path="Day09/Day09.vcxproj" Id="a2961301-9ecd-420e-b652-b908354b3728" />
   <Project Path="Day10/Day10.vcxproj" Id="5a91e449-5ecc-4c13-a9cb-800afc8fe763" />
+  <Project Path="Day11/Day11.vcxproj" Id="25ead6ed-3e8d-4456-a19d-8cd0592c220d" />
 </Solution>
