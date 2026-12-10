@@ -15,4 +15,17 @@
   <Project Path="Day10/Day10.vcxproj" Id="5a91e449-5ecc-4c13-a9cb-800afc8fe763" />
   <Project Path="Day11/Day11.vcxproj" Id="25ead6ed-3e8d-4456-a19d-8cd0592c220d" />
   <Project Path="Day12/Day12.vcxproj" Id="14655fb4-959e-4f09-b614-cec1a64ce583" />
+  <Project Path="Day13/Day13.vcxproj" Id="00d24d8b-6b85-4e37-9225-de8f9a43bc02" />
+  <Project Path="Day14/Day14.vcxproj" Id="4a56d102-230e-4562-8304-cdb844e4ae17" />
+  <Project Path="Day15/Day15.vcxproj" Id="31a10014-1b73-4360-a62c-c8f0371aa568" />
+  <Project Path="Day16/Day16.vcxproj" Id="656edf1a-e40c-4c68-971c-127c4b487f2b" />
+  <Project Path="Day17/Day17.vcxproj" Id="49d668a0-eff2-4255-bd56-b775e9ff55d9" />
+  <Project Path="Day18/Day18.vcxproj" Id="a5a815da-1855-4743-b334-fb2b91d38770" />
+  <Project Path="Day19/Day19.vcxproj" Id="166f6b48-2ff7-4feb-889c-8275aeec91bb" />
+  <Project Path="Day20/Day20.vcxproj" Id="e8ef4211-c471-4156-95f4-cda32de030f8" />
+  <Project Path="Day21/Day21.vcxproj" Id="51c26315-1187-41e0-bf6b-2d525582e925" />
+  <Project Path="Day22/Day22.vcxproj" Id="6fb0a233-3e3b-4703-8a23-768b30d177f5" />
+  <Project Path="Day23/Day23.vcxproj" Id="bbe4f02b-24ad-431c-be7c-aebf1842a3f7" />
+  <Project Path="Day24/Day24.vcxproj" Id="a5f080c6-7470-4f85-8425-1abd4ea3763f" />
+  <Project Path="Day25/Day25.vcxproj" Id="cc73dc0b-1954-452b-a322-ecb4593dc5c6" />
 </Solution>
