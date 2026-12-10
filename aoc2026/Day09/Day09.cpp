@@ -63,18 +63,79 @@ std::map<char, Candidates> symbol_to_candidate = {
 
 auto would_close_loop(int row, int col, char tile)
 {
-    // tile will be a double-ended one, pick arbitrary dirn and see if it comes backs to same place
+    // tile will be a double-ended one, pick dirn (of the two) that doesn't start with a '.' and see if it comes backs to same place
     auto start_row = row, start_col = col;
+    auto end_row = 0, end_col = 0;
     auto row_dir = 0, col_dir = 0;
 
-    if (tile == '|' || tile == 'L' || tile == 'J')
-        row_dir = -1, col_dir = 0;
-    else if (tile == 'F' || tile == '7')
-        row_dir = 1, col_dir = 0;
-    else if (tile == '-')
+    switch (tile)
+    {
+    case '|':
+        row_dir = -1; col_dir = 0;
+        end_row = row + 1, end_col = col;
+        if (grid[row + row_dir][col + col_dir] == '.')
+        {
+            row_dir = 1; col_dir = 0;
+            end_row = row - 1, end_col = col;
+        }
+        break;
+    case '-':
         row_dir = 0, col_dir = -1;
+        end_row = row, end_col = col + 1;
+        if (grid[row + row_dir][col + col_dir] == '.')
+        {
+            row_dir = 0; col_dir = 1;
+            end_row = 0, end_col = col - 1;
+        }
+        break;
+    case 'F':
+        row_dir = 1; col_dir = 0;
+        end_row = row, end_col = col + 1;
+        if (grid[row + row_dir][col + col_dir] == '.')
+        {
+            row_dir = 0; col_dir = 1;
+            end_row = row + 1, end_col = col;
+        }
+        break;
+    case '7':
+        row_dir = 1; col_dir = 0;
+        end_row = row, end_col = col - 1;
+        if (grid[row + row_dir][col + col_dir] == '.')
+        {
+            row_dir = 0; col_dir = -1;
+            end_row = row + 1, end_col = col;
+        }
+        break;
+    case 'L':
+        row_dir = -1; col_dir = 0;
+        end_row = row, end_col = col + 1;
+        if (grid[row + row_dir][col + col_dir] == '.')
+        {
+            row_dir = 0; col_dir = 1;
+            end_row = row - 1, end_col = col;
+        }
+        break;
+    case 'J':
+        row_dir = -1; col_dir = 0;
+        end_row = row, end_col = col - 1;
+        if (grid[row + row_dir][col + col_dir] == '.')
+        {
+            row_dir = 0; col_dir = -1;
+            end_row = row - 1, end_col = col;
+        }
+        break;
+    default:
+        assert(false);
+    }
 
-    auto end_row = row - row_dir, end_col = col - col_dir;
+    //if (tile == '|' || tile == 'L' || tile == 'J')
+    //    row_dir = -1, col_dir = 0;
+    //else if (tile == 'F' || tile == '7')
+    //    row_dir = 1, col_dir = 0;
+    //else if (tile == '-')
+    //    row_dir = 0, col_dir = -1;
+
+    //end_row = row - row_dir, end_col = col - col_dir;
 
     for (;;)
     {
@@ -212,7 +273,7 @@ auto deduce_traces(bool exclude_loops)
             if (std::has_single_bit(cand))
             {
                 grid[row][col] = symbols[std::countr_zero(cand)];
-                dump_grid();
+                //dump_grid();
                 did_something = true;
             }
         }
@@ -225,6 +286,9 @@ auto solve(bool exclude_loops)
 {
     while (deduce_traces(exclude_loops)) // may require multiple passes
         ;
+
+    //if (exclude_loops) // try last one again that didn't work (easier debugging)
+    //    auto debug = deduce_traces(exclude_loops);
 
     return compute_cost();
 }
@@ -245,11 +309,11 @@ int main()
     auto part1 = solve(false);
     std::cout << "Part One: " << part1 << std::endl; // 
 
-    // leave grid from part1 intact and continue
+    // OK leave partial grid from part1 intact and continue, or just run this alone
     auto part2 = solve(true);
     std::cout << "Part Two: " << part2 << std::endl; // 
 
-    //assert(part1 == 7987654246);
-    //assert(part2 == );
+    assert(part1 == 7987654246);
+    assert(part2 == 8697144750);
     return 0;
 }

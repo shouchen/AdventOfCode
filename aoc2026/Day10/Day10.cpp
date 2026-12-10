@@ -84,6 +84,7 @@ auto do_part2()
     // Observe:
     // - Robots all start in top row, and all shelters are in bottom row
     // - Robot and shelter are isolated and never interfere with each other
+    // - Probably need A* approach
 
     return 0;
 }
