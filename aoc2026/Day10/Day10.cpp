@@ -106,6 +106,7 @@ auto check_all_shelters(const Grid &grid, const std::vector<Coords> &current)
     return true;
 }
 
+// TODO: merge this code with min_cost_to_shelter
 auto calculate_distance_to_shelter(const Grid &grid, const Coords &start, std::map<Coords, unsigned long long> &distances)
 {
     std::queue<Coords> q;

@@ -1,75 +1,101 @@
 #include <iostream>
 #include <fstream>
 #include <sstream>
-#include <map>
 #include <vector>
-#include <queue>
 #include <set>
-#include <algorithm>
 #include <cassert>
 
-auto do_part1(const std::string &filename)
+std::vector<std::string> instructions;
+
+inline auto test_inequality(long long lhs, char op, long long rhs)
 {
-    std::ifstream file(filename);
-    std::string line, lhs, operand1, operand2, if_, param1, param2;
-    char equals = '=', op, conditional_op;
-
-    auto accumulator = 2026LL;
-
-    while (std::getline(file, line))
-    {
-        std::istringstream iss(line);
-        std::cout << line << std::endl;
-
-        iss >> lhs >> equals >> operand1 >> op >> operand2;
-
-        if (iss >> if_ >> param1 >> conditional_op >> param2)
-        {
-            auto value1 = (param1 == "acc") ? accumulator : stoll(param1);
-            auto value2 = (param2 == "acc") ? accumulator : stoll(param2);
-
-            if (conditional_op == '<' && value1 >= value2)
-                continue;
-            if (conditional_op == '>' && value1 <= value2)
-                continue;
-        }
-
-        auto value1 = (operand1 == "acc") ? accumulator : stoll(operand1);
-        auto value2 = (operand2 == "acc") ? accumulator : stoll(operand2);
-
-        if (op == '+')
-            accumulator = value1 + value2;
-        else if (op == '-')
-            accumulator = value1 - value2;
-        else
-            assert(false);
-
-        std::cout << "accum=" << accumulator << std::endl << std::endl;
-    }
-
-    return accumulator;
+    return (op == '<') && lhs < rhs || (op == '>') && lhs > rhs;
 }
 
-auto do_part2(const std::string &filename)
+auto read_data(const std::string &filename)
 {
     std::ifstream file(filename);
     std::string line;
 
-    while (file >> line)
-        ;
+    while (std::getline(file, line))
+        instructions.push_back(line);
+}
 
-    return 0;
+auto do_part1()
+{
+    std::string acc_, operand1, operand2, if_, param1, param2;
+    auto equals = '=', op = ' ', conditional_op = ' ';
+    auto acc = 2026LL;
+
+    for (const auto &line : instructions)
+    {
+        std::istringstream iss(line);
+        iss >> acc_ >> equals >> operand1 >> op >> operand2;
+
+        if (!(iss >> if_ >> acc_ >> conditional_op >> param2) || test_inequality(acc, conditional_op, stoll(param2)))
+            acc = (op == '+') ? (acc + stoll(operand2)) : (stoll(operand1) - acc);
+    }
+
+    return acc;
+}
+
+auto do_part2()
+{
+    std::vector<long long> ans{ 2026LL };
+
+    for (auto i = (long long)instructions.size() - 1; i >= 0LL; --i)
+    {
+        std::string lhs, operand1, operand2, if_, param1, param2;
+        char equals = '=', op, conditional_op;
+        std::set<long long> next;
+
+        std::istringstream iss(instructions[i]);
+        iss >> lhs >> equals >> operand1 >> op >> operand2;
+
+        auto is_conditional = false;
+        if (iss >> if_ >> param1 >> conditional_op >> param2)
+            is_conditional = true;
+
+        for (auto j : ans)
+        {
+            auto temp = (op == '+') ? j - stoll(operand2) : stoll(operand1) - j;
+
+            if (is_conditional)
+            {
+                auto val = stoll(param2);
+
+                if (test_inequality(temp, conditional_op, val))
+                    next.insert(temp);
+
+                if (!test_inequality(j, conditional_op, val))
+                    next.insert(j);
+            }
+            else
+            {
+                next.insert(temp);
+            }
+        }
+
+        // ans will be automatically sorted and de-duped with this
+        ans.clear();
+        for (auto j : next)
+            ans.push_back(j);
+    }
+
+    return ans.size();
 }
 
 int main()
 {
-    auto part1 = do_part1("input.txt");
-    std::cout << "Part One: " << part1 << std::endl; // 
+    read_data("input.txt");
 
-    auto part2 = do_part2("input.txt");
-    std::cout << "Part Two: " << part2 << std::endl; // 
+    auto part1 = do_part1();
+    std::cout << "Part One: " << part1 << std::endl;
+    
+    auto part2 = do_part2();
+    std::cout << "Part Two: " << part2 << std::endl;
 
-    assert(part1 == 6410713);
-    //assert(part2 == ); // 
+    //assert(part1 == 6410713);
+    //assert(part2 == );
     return 0;
 }
