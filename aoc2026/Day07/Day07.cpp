@@ -2,241 +2,146 @@
 #include <fstream>
 #include <sstream>
 #include <map>
-#include <vector>
-#include <queue>
-#include <set>
-#include <algorithm>
 #include <cassert>
+#include <matrix.hpp>
 
-//enum DescType
-//{
-//    Absolute, Relative, Between
-//};
-//
-//struct Where
-//{
-//    DescType descType = Absolute;
-//    int x = 0, y = 0; // may be computed late - can be abs or relative
-//    std::string ref1 = "", ref2 = "";
-//};
-//
-//std::map<std::string, Where> locs; // locations of each for part1
-//
-//bool resolve_absolute_coords(const std::string &label)
-//{
-//    bool temp = false;
-//
-//    // The below use recursion to convert to absolute coordinates.
-//    Where where = locs[label];
-//    switch (where.descType)
-//    {
-//        case Absolute:
-//            return true;
-//        case Relative:
-//            assert(where.ref1.length());
-//            temp = resolve_absolute_coords(where.ref1);
-//            assert(temp);
-//            locs[label] = { Absolute, where.x + locs[where.ref1].x, where.y + locs[where.ref1].y };
-//            assert(locs[label].x >= 0);
-//            assert(locs[label].y >= 0);
-//            return true;
-//        case Between:
-//            assert(where.ref1.length());
-//            temp = resolve_absolute_coords(where.ref1);
-//            assert(temp);
-//            assert(where.ref2.length());
-//            temp = resolve_absolute_coords(where.ref2);
-//            assert(temp);
-//            locs[label] = { Absolute, (locs[where.ref1].x + locs[where.ref2].x) / 2, (locs[where.ref1].y + locs[where.ref2].y)/2 };
-//            assert(locs[label].x >= 0);
-//            assert(locs[label].y >= 0);
-//            return true;
-//        default:
-//            assert(false);
-//            return false;
-//    }
-//}
-//
-//auto do_part1(const std::string &filename, const std::string &target)
-//{
-//    std::ifstream file(filename);
-//    std::string line, label, is, temp, and_, label1, label2, from;
-//    int x, y;
-//    char comma;
-//
-//    while (file >> label >> is >> temp)
-//    {
-//        if (temp == "at")
-//        {
-//            file >> temp;
-//            std::istringstream iss(temp);
-//            iss >> x >> comma >> y;
-//            locs[label] = { Absolute, x, y, "", "" };
-//            assert(comma == ',');
-//        }
-//        else if (temp == "between")
-//        {
-//            file >> label1 >> and_ >> label2;
-//            locs[label] = { Between, 0, 0, label1 , label2 };
-//            assert(and_ == "and");
-//        }
-//        else
-//        {
-//            std::istringstream iss(temp);
-//            iss >> x >> comma >> y;
-//            file >> from >> label1;
-//            locs[label] = { Relative, x, y, label1, "" };
-//            assert(from == "from");
-//        }
-//    }
-//
-//    auto tmp = resolve_absolute_coords(target);
-//
-//    if (tmp)
-//    {
-//        std::ostringstream oss;
-//        oss << locs[target].x << "," << locs[target].y;
-//        return oss.str();
-//    }
-//    
-//    return std::string("-1,-1");
-//}
-
-std::map<std::string, std::pair<int, int>> locs2; // locations of each for part2
-
-int debug = 0;
-auto do_pass(const std::string &filename, const std::string &target)
+struct Pos
 {
-    std::cout << "doing pass " << ++debug << std::endl;
+    int x = 0, y = 0;
+};
 
+struct Instruction
+{
+    enum { At, From, Between } op = At;
+
+    Pos at_pos{ 0, 0 }, from_pos{ 0, 0 };
+    std::string at_label, from_label;
+    std::string between_a_label, between_b_label;
+};
+
+using Instructions = std::multimap<std::string, struct Instruction>;
+using R = rational<long long>;
+
+auto read_input(const std::string &filename)
+{
     std::ifstream file(filename);
-    std::string line, label, is, temp, and_, label1, label2, from;
-    int x, y;
-    char comma;
-    bool did_something = false;
+    std::string label, is, temp, and_, from;
+    auto comma = ',';
+    Instructions retval;
 
     while (file >> label >> is >> temp)
     {
+        Instruction in;
+
         if (temp == "at")
         {
-            file >> temp;
-            std::istringstream iss(temp);
-            iss >> x >> comma >> y;
-            assert(comma == ',');
-            auto loc = std::make_pair(x, y);
-            if (label == target)
-                return loc;
-
-            if (!locs2.contains(label))
-            {
-                locs2[label] = loc;
-                did_something = true;
-            }
+            in.op = Instruction::At;
+            file >> in.at_pos.x >> comma >> in.at_pos.y;
         }
         else if (temp == "between")
         {
-            file >> label1 >> and_ >> label2;
-            assert(and_ == "and");
-
-            bool label_known = locs2.contains(label), label1_known = locs2.contains(label1), label2_known = locs2.contains(label2);
-
-            if (!label_known && label1_known && label2_known)
-            {
-                auto loc = std::make_pair((locs2[label1].first + locs2[label2].first) / 2, (locs2[label1].second + locs2[label2].second) / 2);
-                if (label == target)
-                    return loc;
-
-                if (!locs2.contains(label))
-                {
-                    locs2[label] = loc;
-                    did_something = true;
-                }
-            }
-            else if (!label1_known && label_known && label2_known)
-            {
-                auto loc = std::make_pair(2 * locs2[label].first - locs2[label2].first, 2 * locs2[label].second - locs2[label2].second);
-                if (label1 == target)
-                    return loc;
-
-                if (!locs2.contains(label1))
-                {
-                    locs2[label1] = loc;
-                    did_something = true;
-                }
-            }
-            else if (!label2_known && label_known && label1_known)
-            {
-                auto loc = std::make_pair(2 * locs2[label].first - locs2[label1].first, 2 * locs2[label].second - locs2[label1].second);
-                if (label2 == target)
-                    return loc;
-
-                if (!locs2.contains(label2))
-                {
-                    locs2[label2] = loc;
-                    did_something = true;
-                }
-            }
+            in.op = Instruction::Between;
+            file >> in.between_a_label >> and_ >> in.between_b_label;
         }
-        else // this is a relative instruction
+        else
         {
+            in.op = Instruction::From;
             std::istringstream iss(temp);
-            iss >> x >> comma >> y;
-            file >> from >> label1;
-            assert(from == "from");
-            bool label_known = locs2.contains(label), label1_known = locs2.contains(label1);
 
-            if (!locs2.contains(label) && locs2.contains(label1))
-            {
-                auto loc = std::make_pair(locs2[label1].first + x, locs2[label1].second + y);
-                if (label == target)
-                    return loc;
+            iss >> in.from_pos.x >> comma >> in.from_pos.y;
+            file >> from >> in.from_label;
+        }
+        retval.emplace(label, in);
+    }
 
-                if (!locs2.contains(label))
-                {
-                    locs2[label] = loc;
-                    did_something = true;
-                }
-            }
-            else if (locs2.contains(label) && !locs2.contains(label1))
-            {
-                auto loc = std::make_pair(locs2[label].first - x, locs2[label].second - y);
-                if (label1 == target)
-                    return loc;
+    return retval;
+}
 
-                if (!locs2.contains(label1))
-                {
-                    locs2[label1] = loc;
-                    did_something = true;
-                }
-            }
+auto solve(const Instructions &instructions)
+{
+    // Build an index all labels, not all of which appear on lhs of instructions
+    std::map<std::string, int> label_index_map;
+
+    for (auto &[label, ins] : instructions)
+    {
+        label_index_map.try_emplace(label, int(label_index_map.size()));
+
+        if (ins.op == Instruction::From)
+        {
+            label_index_map.try_emplace(ins.from_label, int(label_index_map.size()));
+        }
+        else if (ins.op == Instruction::Between)
+        {
+            label_index_map.try_emplace(ins.between_a_label, int(label_index_map.size()));
+            label_index_map.try_emplace(ins.between_b_label, int(label_index_map.size()));
         }
     }
 
-    std::cout << "count = " << locs2.size() << std::endl;
-    assert(did_something);
-    return std::make_pair( -1, -1 );
-}
+    // Set up matrices to solves the system of linear equations (first for all the x values, then the y ones)
+    auto rows = int(instructions.size()), cols = int(label_index_map.size()), r = 0;
 
-auto do_part(const std::string &filename, const std::string &target)
-{
-    std::pair<int, int> loc = std::make_pair(-1, -1);
-    while (loc.first == -1)
-        loc = do_pass(filename, target);
+    matrix<R> m(rows, cols);
+    std::vector<R> bx(rows);
+    std::vector<R> by(rows);
 
-    std::ostringstream oss;
-    oss << loc.first << "," << loc.second;
-    return oss.str();
+    for (const auto &[label, ins] : instructions)
+    {
+        auto i = label_index_map.at(label);
+
+        switch (ins.op)
+        {
+        case Instruction::At:
+            // p = (x, y)
+            m(r, i) = 1;
+            bx[r] = ins.at_pos.x;
+            by[r] = ins.at_pos.y;
+            break;
+
+        case Instruction::From:
+            // p = q + (dx, dy)
+            // p - q = (dx, dy)
+            m(r, i) += 1;
+            m(r, label_index_map.at(ins.from_label)) -= 1;
+            bx[r] = ins.from_pos.x;
+            by[r] = ins.from_pos.y;
+            break;
+
+        case Instruction::Between:
+            // p = (q + r) / 2
+            // 2p - q - r = 0
+            m(r, i) += 2;
+            m(r, label_index_map.at(ins.between_a_label)) -= 1;
+            m(r, label_index_map.at(ins.between_b_label)) -= 1;
+            break;
+        }
+
+        r++;
+    }
+
+    auto aug_x = augment(m, bx), aug_y = augment(m, by);
+
+    rref(aug_x);
+    rref(aug_y);
+
+    auto sx = extract_solution(aug_x), sy = extract_solution(aug_y);
+    auto shovel = label_index_map.find("SHOVEL"), x = label_index_map.find("X");
+
+    std::ostringstream oss1, oss2;
+    oss1 << (sx.particular[shovel->second].num / sx.particular[shovel->second].den) << "," << (sy.particular[shovel->second].num / sy.particular[shovel->second].den);
+    oss2 << (sx.particular[x->second].num / sx.particular[x->second].den) << "," << (sy.particular[x->second].num / sy.particular[x->second].den);
+
+    return std::make_pair(oss1.str(), oss2.str());
 }
 
 int main()
 {
-    auto part1 = do_part("input.txt", "SHOVEL");
-    std::cout << "Part One: " << part1 << std::endl; // 
+    auto instructions = read_input("input.txt");
+    auto ans = solve(instructions);
 
-    auto part2 = do_part("input.txt", "X");
-    std::cout << "Part Two: " << part2 << std::endl; // 
+    std::cout << "Part One: " << ans.first << std::endl;
+    std::cout << "Part Two: " << ans.second << std::endl;
 
-    //assert(part1 == "14500,16325");
-    //assert(part2 == );  // -83,30 isn't right
+    assert(ans.first == "14500,16325");
+    assert(ans.second == "19344,15159");
     return 0;
 }
