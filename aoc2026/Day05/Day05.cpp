@@ -17,10 +17,10 @@ struct Button
 };
 
 std::vector<Button> buttons;
-std::set<unsigned> seen;
 
-auto read_buttons(std::ifstream &file)
+auto read_data(const std::string &filename)
 {
+    std::ifstream file(filename);
     std::string b;
 
     while (file >> b)
@@ -36,11 +36,11 @@ auto read_buttons(std::ifstream &file)
         else if (b[1] == 'o')
             buttons.push_back({ Octal });
         else if (b[1] == 'b')
-            buttons.push_back({ Backspace});
+            buttons.push_back({ Backspace });
     }
 }
 
-unsigned press_button(const Button &b, unsigned display)
+auto press_button(const Button &b, unsigned display)
 {
     std::ostringstream str;
     std::string s;
@@ -69,14 +69,12 @@ unsigned press_button(const Button &b, unsigned display)
     case Backspace:
         display /= 10;
         break;
-    default:
-        assert(false);
     }
 
     return display;
 }
 
-void do_part1(unsigned display, unsigned depth)
+auto recur(unsigned display, unsigned depth, std::set<unsigned> &seen)
 {
     if (depth > 3)
         return;
@@ -84,12 +82,27 @@ void do_part1(unsigned display, unsigned depth)
     seen.insert(display);
 
     for (const auto &b : buttons)
-        do_part1(press_button(b, display), depth + 1);
+        recur(press_button(b, display), depth + 1, seen);
 }
 
-void do_part2()
+auto do_part1()
 {
+    std::set<unsigned> seen;
+    auto retval = 0UL;
+
+    recur(0, 0, seen);
+
+    for (auto n : seen)
+        retval += n;
+
+    return retval;
+}
+
+auto do_part2()
+{
+    std::set<unsigned> seen;
     std::queue<int> q;
+
     q.push(0);
 
     while (!q.empty())
@@ -109,34 +122,26 @@ void do_part2()
                 q.push(next_val);
         }
     }
+
+    auto retval = 0UL;
+    for (auto i = 0; i < 10000; i++)
+        if (seen.find(i) != seen.end())
+            retval += i;
+
+    return retval;
 }
 
 int main()
 {
-    std::ifstream file("input.txt");
-    read_buttons(file);
+    read_data("input.txt");
 
-    do_part1(0, 0);
-
-    auto part1 = 0UL;
-    for (auto n : seen)
-        part1 += n;
+    auto part1 = do_part1();
+    auto part2 = do_part2();
 
     std::cout << "Part One: " << part1 << std::endl;
-    assert(part1 == 21037);
-    
-    /////// PART 2
-    seen.clear();
-    do_part2();
-
-    auto part2 = 0UL;
-    for (auto i = 0; i < 10000; i++)
-        if (seen.find(i) != seen.end())
-            part2 += i;
-
     std::cout << "Part Two: " << part2 << std::endl;
 
+    assert(part1 == 21037);
     assert(part2 == 40146633);
-
     return 0;
 }
