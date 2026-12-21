@@ -9,14 +9,21 @@
 using Pos = std::pair<int, int>;
 using Dir = std::pair<int, int>;
 
-enum Direction { Up, Down, Left, Right };
-std::array<Dir, 4> dir_inc
+const Dir up_dir{ -1, 0 }, down_dir{ 1, 0 }, left_dir{ 0, -1 }, right_dir{ 0, 1 };
+
+std::array<Dir, 4> dirs
 {
-    {{ -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }}
+    { up_dir, down_dir, left_dir, right_dir }
 };
 
+Pos operator+(const Pos &lhs, const Dir &rhs) { return { lhs.first + rhs.first, lhs.second + rhs.second }; }
+Pos operator+=(Pos &lhs, const Dir &rhs) { return lhs = lhs + rhs; }
+Dir operator-(const Dir &dir) { return Dir{ -dir.first, -dir.second }; }
+
 using Candidates = uint8_t;
-const std::string symbols = "|-F7LJ";
+
+const Candidates all_candidates = 0x3f;
+
 std::map<char, Candidates> symbol_to_candidate
 {
     { '|', 1 << 0 },
@@ -26,15 +33,17 @@ std::map<char, Candidates> symbol_to_candidate
     { 'L', 1 << 4 },
     { 'J', 1 << 5 }
 };
-std::map<char, std::pair<Direction, Direction>> symbol_to_allowed_directions
+
+std::map<char, std::pair<Dir, Dir>> symbol_to_allowed_directions
 {
-    { '|', { Up,   Down  } },
-    { '-', { Left, Right } },
-    { 'F', { Down, Right } },
-    { '7', { Down, Left  } },
-    { 'L', { Up,   Right } },
-    { 'J', { Up,   Left  } }
+    { '|', { up_dir,   down_dir  } },
+    { '-', { left_dir, right_dir } },
+    { 'F', { down_dir, right_dir } },
+    { '7', { down_dir, left_dir  } },
+    { 'L', { up_dir,   right_dir } },
+    { 'J', { up_dir,   left_dir  } }
 };
+
 std::map<char, int> symbol_to_cost
 {
     { '.', 0 },
@@ -47,70 +56,49 @@ std::map<char, int> symbol_to_cost
     { 'J', 13 }
 };
 
-Pos operator+(const Pos &lhs, const Dir &rhs) { return { lhs.first + rhs.first, lhs.second + rhs.second }; }
-Pos operator+=(Pos &lhs, const Dir &rhs) { return lhs = lhs + rhs; }
-
-const Candidates no_candidates = 0x0, all_candidates = 0x3f;
-
-const Candidates up_connecting    = symbol_to_candidate['|'] | symbol_to_candidate['L'] | symbol_to_candidate['J'];
-const Candidates down_connecting  = symbol_to_candidate['|'] | symbol_to_candidate['F'] | symbol_to_candidate['7'];
-const Candidates left_connecting  = symbol_to_candidate['-'] | symbol_to_candidate['7'] | symbol_to_candidate['J'];
-const Candidates right_connecting = symbol_to_candidate['-'] | symbol_to_candidate['F'] | symbol_to_candidate['L'];
-
-auto get_connecting_candidates(Direction dir)
+std::map<Dir, Candidates> connecting_candidates
 {
-    if (dir == Up)    return up_connecting;
-    if (dir == Down)  return down_connecting;
-    if (dir == Left)  return left_connecting;
-    if (dir == Right) return right_connecting;
-    assert(false);
-    return Candidates(0);
-}
+    { { up_dir },    { Candidates(symbol_to_candidate['|'] | symbol_to_candidate['L'] | symbol_to_candidate['J']) } },
+    { { down_dir },  { Candidates(symbol_to_candidate['|'] | symbol_to_candidate['F'] | symbol_to_candidate['7']) } },
+    { { left_dir },  { Candidates(symbol_to_candidate['-'] | symbol_to_candidate['7'] | symbol_to_candidate['J']) } },
+    { { right_dir }, { Candidates(symbol_to_candidate['-'] | symbol_to_candidate['F'] | symbol_to_candidate['L']) } }
+};
 
 std::vector<std::string> grid;
 
-auto is_dir_allowed(const Pos &pos, const Direction dir)
+auto is_in_bounds(const Pos &pos)
 {
-    auto dest = pos + dir_inc[dir];
-    if (dest.first < 0 || dest.first >= grid.size() || dest.second < 0 || dest.second >= grid[0].size())
+    return pos.first >= 0 && pos.first < grid.size() && pos.second >= 0 && pos.second < grid[0].size();
+}
+
+auto is_dir_allowed(const Pos &pos, const Dir &dir)
+{
+    auto dest = pos + dir;
+    if (!is_in_bounds(dest))
         return false;
 
     auto temp = grid[dest.first][dest.second];
-    auto opp_dir = Direction(dir ^ 1);
-
-    return temp != '#' && (temp == '.' || (symbol_to_candidate[temp] & get_connecting_candidates(opp_dir)));
+    return temp != '#' && (temp == '.' || (symbol_to_candidate[temp] & connecting_candidates[-dir]));
 }
 
-auto is_dir_required(const Pos &pos, const Direction dir)
+auto is_dir_required(const Pos &pos, const Dir &dir)
 {
-    auto dest = pos + dir_inc[dir];
-    if (dest.first < 0 || dest.first >= grid.size() || dest.second < 0 || dest.second >= grid[0].size())
+    auto dest = pos + dir;
+    if (!is_in_bounds(dest))
         return false;
 
     auto tile = grid[dest.first][dest.second];
-    auto opp_dir = Direction(dir ^ 1);
-
-    return tile != '.' && tile != '#' && (symbol_to_candidate[tile] & get_connecting_candidates(opp_dir));
+    return tile != '#' && tile != '.' && (symbol_to_candidate[tile] & connecting_candidates[-dir]);
 }
 
-inline auto turn_right(Dir &dir) { auto temp = dir.first; dir.first = dir.second; dir.second = -temp; }
-inline auto turn_left(Dir &dir)  { auto temp = dir.first; dir.first = -dir.second; dir.second= temp; }
-
-////////////////////////////////////////////////////////////////////////////////
-// ^^^^^ Above here are mostly all simple utility functions and converters ^^^^^
-////////////////////////////////////////////////////////////////////////////////
-
-// TODO: Make business logic clearer in this function
 auto would_close_loop(Pos pos, char tile)
 {
-    // First find the two directions the given tile can connect towards.
-    auto &[foo, bar] = symbol_to_allowed_directions[tile];
-    Dir dir1 = dir_inc[foo], dir2 = dir_inc[bar];
+    auto &[dir1, dir2] = symbol_to_allowed_directions[tile];
 
-    // Tiles always double-ended, pick a start dir that starts with a '.' and see if it leads backs to other neighbor.
     Dir dir;
     Pos end;
 
+    // Tiles always double-ended, pick a start dir that starts with a '.' and see if it leads backs to other neighbor.
     if (grid[pos.first + dir1.first][pos.second + dir1.second] == '.')
         dir = dir2, end = pos + dir1;
     else
@@ -120,25 +108,11 @@ auto would_close_loop(Pos pos, char tile)
     {
         pos += dir;
 
-        switch (grid[pos.first][pos.second])
-        {
-        case 'F':
-        case 'J':
-            if (dir.first)
-                turn_right(dir);
-            else
-                turn_left(dir);
-            break;
-        case '7':
-        case 'L':
-            if (dir.first)
-                turn_left(dir);
-            else
-                turn_right(dir);
-            break;
-        case '.':
+        if (grid[pos.first][pos.second] == '.' || grid[pos.first][pos.second] == '#')
             return pos.first == end.first && pos.second == end.second;
-        }
+
+        auto &[dir1, dir2] = symbol_to_allowed_directions[grid[pos.first][pos.second]];
+        dir = (dir1 == -dir) ? dir2 : dir1;
     }
 }
 
@@ -146,18 +120,18 @@ bool deduce_candidates(const Pos &pos, bool exclude_loops)
 {
     Candidates cand = all_candidates;
 
-    for (auto i = 0; i < 4; i++)
+    for (const auto &i : dirs)
     {
-        auto dir = Direction(i);
-        auto temp = get_connecting_candidates(dir);
+        auto temp = connecting_candidates[i];
 
-        if (is_dir_required(pos, dir))
-            cand &= temp; // Eliminate candidates that don't have what a neighbor requires.
-        else if (!is_dir_allowed(pos, dir))
+        if (is_dir_required(pos, i))
+            cand &= temp;  // Eliminate candidates that don't have what a neighbor requires.
+        else if (!is_dir_allowed(pos, i))
             cand &= ~temp; // Eliminate candidates where a neighbor doesn't have what is required.
     }
 
     // (Part Two only) If a candidate would result in a premature loop, also filter it out.
+    const std::string symbols = "|-F7LJ";
     if (exclude_loops && !std::has_single_bit(cand))
         for (auto s : symbols)
             if ((symbol_to_candidate[s] & cand) && would_close_loop(pos, s))
@@ -214,7 +188,5 @@ int main()
 
     assert(part1 == 7987654246);
     assert(part2 == 8697144750);
-
-    assert(symbol_to_candidate.size() == 6); // make sure nothing accidentally got inserted (while refactoring)
     return 0;
 }
