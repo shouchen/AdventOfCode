@@ -2,12 +2,22 @@
 #include <fstream>
 #include <map>
 #include <vector>
+#include <array>
 #include <bit>
 #include <cassert>
 
+using Pos = std::pair<int, int>;
+using Dir = std::pair<int, int>;
+
+enum Direction { Up, Down, Left, Right };
+std::array<Dir, 4> dir_inc
+{
+    {{ -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }}
+};
+
 using Candidates = uint8_t;
 const std::string symbols = "|-F7LJ";
-std::map<char, Candidates> symbol_to_candidate =
+std::map<char, Candidates> symbol_to_candidate
 {
     { '|', 1 << 0 },
     { '-', 1 << 1 },
@@ -16,7 +26,16 @@ std::map<char, Candidates> symbol_to_candidate =
     { 'L', 1 << 4 },
     { 'J', 1 << 5 }
 };
-std::map<char, int> symbol_to_cost =
+std::map<char, std::pair<Direction, Direction>> symbol_to_allowed_directions
+{
+    { '|', { Up,   Down  } },
+    { '-', { Left, Right } },
+    { 'F', { Down, Right } },
+    { '7', { Down, Left  } },
+    { 'L', { Up,   Right } },
+    { 'J', { Up,   Left  } }
+};
+std::map<char, int> symbol_to_cost
 {
     { '.', 0 },
     { '#', 0 },
@@ -28,133 +47,138 @@ std::map<char, int> symbol_to_cost =
     { 'J', 13 }
 };
 
-//enum Direction { Up = 0x1, Down = 0x2, Left = 0x4, Right = 0x8 };
-//std::map<char, uint8_t> symbol_to_dirs =
-//{
-//    { '|', Up   | Down },
-//    { '-', Left | Right },
-//    { 'F', Up   | Right },
-//    { '7', Up   | Left },
-//    { 'L', Down | Right },
-//    { 'J', Down | Left },
-//    { '#', 0 },
-//};
+Pos operator+(const Pos &lhs, const Dir &rhs) { return { lhs.first + rhs.first, lhs.second + rhs.second }; }
+Pos operator+=(Pos &lhs, const Dir &rhs) { return lhs = lhs + rhs; }
 
-const Candidates all_candidates = 0x3f;
+const Candidates no_candidates = 0x0, all_candidates = 0x3f;
+
+const Candidates up_connecting    = symbol_to_candidate['|'] | symbol_to_candidate['L'] | symbol_to_candidate['J'];
+const Candidates down_connecting  = symbol_to_candidate['|'] | symbol_to_candidate['F'] | symbol_to_candidate['7'];
+const Candidates left_connecting  = symbol_to_candidate['-'] | symbol_to_candidate['7'] | symbol_to_candidate['J'];
+const Candidates right_connecting = symbol_to_candidate['-'] | symbol_to_candidate['F'] | symbol_to_candidate['L'];
+
+auto get_connecting_candidates(Direction dir)
+{
+    if (dir == Up)    return up_connecting;
+    if (dir == Down)  return down_connecting;
+    if (dir == Left)  return left_connecting;
+    if (dir == Right) return right_connecting;
+    assert(false);
+    return Candidates(0);
+}
+
 std::vector<std::string> grid;
 
-inline auto turn_right(int &row_dir, int &col_dir)
+auto is_dir_allowed(const Pos &pos, const Direction dir)
 {
-    auto temp = row_dir; row_dir = col_dir; col_dir = -temp;
+    auto dest = pos + dir_inc[dir];
+    if (dest.first < 0 || dest.first >= grid.size() || dest.second < 0 || dest.second >= grid[0].size())
+        return false;
+
+    auto temp = grid[dest.first][dest.second];
+    auto opp_dir = Direction(dir ^ 1);
+
+    return temp != '#' && (temp == '.' || (symbol_to_candidate[temp] & get_connecting_candidates(opp_dir)));
 }
 
-inline auto turn_left(int &row_dir, int &col_dir)
+auto is_dir_required(const Pos &pos, const Direction dir)
 {
-    auto temp = row_dir; row_dir = -col_dir; col_dir = temp;
+    auto dest = pos + dir_inc[dir];
+    if (dest.first < 0 || dest.first >= grid.size() || dest.second < 0 || dest.second >= grid[0].size())
+        return false;
+
+    auto tile = grid[dest.first][dest.second];
+    auto opp_dir = Direction(dir ^ 1);
+
+    return tile != '.' && tile != '#' && (symbol_to_candidate[tile] & get_connecting_candidates(opp_dir));
 }
 
-void read_data(const std::string &filename)
-{
-    std::ifstream file(filename);
-    std::string line;
+inline auto turn_right(Dir &dir) { auto temp = dir.first; dir.first = dir.second; dir.second = -temp; }
+inline auto turn_left(Dir &dir)  { auto temp = dir.first; dir.first = -dir.second; dir.second= temp; }
 
-    while (file >> line)
-        grid.push_back(line);
-}
+////////////////////////////////////////////////////////////////////////////////
+// ^^^^^ Above here are mostly all simple utility functions and converters ^^^^^
+////////////////////////////////////////////////////////////////////////////////
 
-auto would_close_loop(int row, int col, char tile)
+// TODO: Make business logic clearer in this function
+auto would_close_loop(Pos pos, char tile)
 {
-    // First find the two directions the given tile can connect in.
-    auto row_dir1 = 0, col_dir1 = 0, row_dir2 = 0, col_dir2 = 0;
-    switch (tile)
-    {
-    case '|': row_dir1 = -1, col_dir1 =  0, row_dir2 = 1, col_dir2 =  0; break;
-    case '-': row_dir1 =  0, col_dir1 = -1, row_dir2 = 0, col_dir2 =  1; break;
-    case 'F': row_dir1 =  1, col_dir1 =  0, row_dir2 = 0, col_dir2 =  1; break;
-    case '7': row_dir1 =  1, col_dir1 =  0, row_dir2 = 0, col_dir2 = -1; break;
-    case 'L': row_dir1 = -1, col_dir1 =  0, row_dir2 = 0, col_dir2 =  1; break;
-    case 'J': row_dir1 = -1, col_dir1 =  0, row_dir2 = 0, col_dir2 = -1; break;
-    }
+    // First find the two directions the given tile can connect towards.
+    auto &[foo, bar] = symbol_to_allowed_directions[tile];
+    Dir dir1 = dir_inc[foo], dir2 = dir_inc[bar];
 
     // Tiles always double-ended, pick a start dir that starts with a '.' and see if it leads backs to other neighbor.
-    auto row_dir = 0, col_dir = 0, end_row = 0, end_col = 0;
-    if (grid[row + row_dir1][col + col_dir1] == '.')
-        row_dir = row_dir2, col_dir = col_dir2, end_row = row + row_dir1, end_col = col + col_dir1;
+    Dir dir;
+    Pos end;
+
+    if (grid[pos.first + dir1.first][pos.second + dir1.second] == '.')
+        dir = dir2, end = pos + dir1;
     else
-        row_dir = row_dir1, col_dir = col_dir1, end_row = row + row_dir2, end_col = col + col_dir2;
+        dir = dir1, end = pos + dir2;
 
     for (;;)
     {
-        row += row_dir, col += col_dir;
+        pos += dir;
 
-        switch (grid[row][col])
+        switch (grid[pos.first][pos.second])
         {
         case 'F':
         case 'J':
-            if (row_dir)
-                turn_right(row_dir, col_dir);
+            if (dir.first)
+                turn_right(dir);
             else
-                turn_left(row_dir, col_dir);
+                turn_left(dir);
             break;
         case '7':
         case 'L':
-            if (row_dir)
-                turn_left(row_dir, col_dir);
+            if (dir.first)
+                turn_left(dir);
             else
-                turn_right(row_dir, col_dir);
+                turn_right(dir);
             break;
         case '.':
-            return row == end_row && col == end_col;
+            return pos.first == end.first && pos.second == end.second;
         }
     }
 }
 
-auto get_candidates(int row, int col, bool exclude_loops)
+bool deduce_candidates(const Pos &pos, bool exclude_loops)
 {
     Candidates cand = all_candidates;
 
-    // Eliminate connectors that definitely don't work.
-    auto up_disallowed =    row == 0                    || grid[row - 1][col] == '#' || grid[row - 1][col] == '-' || grid[row - 1][col] == 'L' || grid[row - 1][col] == 'J';
-    auto down_disallowed =  row == grid.size() - 1      || grid[row + 1][col] == '#' || grid[row + 1][col] == '-' || grid[row + 1][col] == 'F' || grid[row + 1][col] == '7';
-    auto left_disallowed =  col == 0                    || grid[row][col - 1] == '#' || grid[row][col - 1] == '|' || grid[row][col - 1] == '7' || grid[row][col - 1] == 'J';
-    auto right_disallowed = col == grid[row].size() - 1 || grid[row][col + 1] == '#' || grid[row][col + 1] == '|' || grid[row][col + 1] == 'F' || grid[row][col + 1] == 'L';
+    for (auto i = 0; i < 4; i++)
+    {
+        auto dir = Direction(i);
+        auto temp = get_connecting_candidates(dir);
 
-    if (up_disallowed)    cand &= ~(symbol_to_candidate['|'] | symbol_to_candidate['L'] | symbol_to_candidate['J']);
-    if (down_disallowed)  cand &= ~(symbol_to_candidate['|'] | symbol_to_candidate['F'] | symbol_to_candidate['7']);
-    if (left_disallowed)  cand &= ~(symbol_to_candidate['-'] | symbol_to_candidate['7'] | symbol_to_candidate['J']);
-    if (right_disallowed) cand &= ~(symbol_to_candidate['-'] | symbol_to_candidate['F'] | symbol_to_candidate['L']);
-
-    // Eliminate candidates that don't contain the required directions.
-    auto up_required =    row > 0                    && (grid[row - 1][col] == '|' || grid[row - 1][col] == 'F' || grid[row - 1][col] == '7');
-    auto down_required =  row < grid[row].size() - 1 && (grid[row + 1][col] == '|' || grid[row + 1][col] == 'L' || grid[row + 1][col] == 'J');
-    auto left_required =  col > 0                    && (grid[row][col - 1] == '-' || grid[row][col - 1] == 'F' || grid[row][col - 1] == 'L');
-    auto right_required = col < grid[row].size() - 1 && (grid[row][col + 1] == '-' || grid[row][col + 1] == '7' || grid[row][col + 1] == 'J');
-
-    if (up_required)    cand &= ~(symbol_to_candidate['-'] | symbol_to_candidate['F'] | symbol_to_candidate['7']);
-    if (down_required)  cand &= ~(symbol_to_candidate['-'] | symbol_to_candidate['L'] | symbol_to_candidate['J']);
-    if (left_required)  cand &= ~(symbol_to_candidate['|'] | symbol_to_candidate['F'] | symbol_to_candidate['L']);
-    if (right_required) cand &= ~(symbol_to_candidate['|'] | symbol_to_candidate['7'] | symbol_to_candidate['J']);
-
-    // If any two directions are required, there is only one possibility (no "T" situations).
-    if (up_required    && down_required)  cand = symbol_to_candidate['|'];
-    if (left_required  && right_required) cand = symbol_to_candidate['-'];
-    if (right_required && down_required)  cand = symbol_to_candidate['F'];
-    if (left_required  && down_required)  cand = symbol_to_candidate['7'];
-    if (up_required    && right_required) cand = symbol_to_candidate['L'];
-    if (up_required    && left_required)  cand = symbol_to_candidate['J'];
+        if (is_dir_required(pos, dir))
+            cand &= temp; // Eliminate candidates that don't have what a neighbor requires.
+        else if (!is_dir_allowed(pos, dir))
+            cand &= ~temp; // Eliminate candidates where a neighbor doesn't have what is required.
+    }
 
     // (Part Two only) If a candidate would result in a premature loop, also filter it out.
     if (exclude_loops && !std::has_single_bit(cand))
         for (auto s : symbols)
-            if ((symbol_to_candidate[s] & cand) && would_close_loop(row, col, s))
+            if ((symbol_to_candidate[s] & cand) && would_close_loop(pos, s))
                 cand &= ~symbol_to_candidate[s];
 
-    return cand;
+    if (!std::has_single_bit(cand))
+        return false;
+
+    grid[pos.first][pos.second] = symbols[std::countr_zero(cand)];
+    return true;
 }
 
-auto solve(bool exclude_loops)
+auto solve(const std::string &filename, bool exclude_loops)
 {
-    // Repeatedly try to deduce unknown tiles
+    std::ifstream file(filename);
+    std::string line;
+
+    grid.clear();
+    while (file >> line)
+        grid.push_back(line);
+
     for (auto did_something = true; did_something; )
     {
         did_something = false;
@@ -162,18 +186,10 @@ auto solve(bool exclude_loops)
         for (auto row = 0; row < grid.size(); row++)
             for (auto col = 0; col < grid[row].size(); col++)
                 if (grid[row][col] == '.')
-                {
-                    auto cand = get_candidates(row, col, exclude_loops);
-                    if (std::has_single_bit(cand))
-                    {
-                        grid[row][col] = symbols[std::countr_zero(cand)];
+                    if (deduce_candidates({ row, col }, exclude_loops))
                         did_something = true;
-
-                    }
-                }
     }
 
-    // Calculate cost
     auto cost = 0ULL;
 
     for (auto row = 0; row < grid.size(); row++)
@@ -190,15 +206,15 @@ auto solve(bool exclude_loops)
 
 int main()
 {
-    read_data("input.txt");
-
-    auto part1 = solve(false);
+    auto part1 = solve("input.txt", false);
     std::cout << "Part One: " << part1 << std::endl;
 
-    auto part2 = solve(true);
+    auto part2 = solve("input.txt", true);
     std::cout << "Part Two: " << part2 << std::endl;
 
     assert(part1 == 7987654246);
     assert(part2 == 8697144750);
+
+    assert(symbol_to_candidate.size() == 6); // make sure nothing accidentally got inserted (while refactoring)
     return 0;
 }
