@@ -66,39 +66,13 @@ std::map<Dir, Candidates> connecting_candidates
 
 std::vector<std::string> grid;
 
-auto is_in_bounds(const Pos &pos)
-{
-    return pos.first >= 0 && pos.first < grid.size() && pos.second >= 0 && pos.second < grid[0].size();
-}
-
-auto is_dir_allowed(const Pos &pos, const Dir &dir)
-{
-    auto dest = pos + dir;
-    if (!is_in_bounds(dest))
-        return false;
-
-    auto temp = grid[dest.first][dest.second];
-    return temp != '#' && (temp == '.' || (symbol_to_candidate[temp] & connecting_candidates[-dir]));
-}
-
-auto is_dir_required(const Pos &pos, const Dir &dir)
-{
-    auto dest = pos + dir;
-    if (!is_in_bounds(dest))
-        return false;
-
-    auto tile = grid[dest.first][dest.second];
-    return tile != '#' && tile != '.' && (symbol_to_candidate[tile] & connecting_candidates[-dir]);
-}
-
 auto would_close_loop(Pos pos, char tile)
 {
-    auto &[dir1, dir2] = symbol_to_allowed_directions[tile];
-
     Dir dir;
     Pos end;
+    auto &[dir1, dir2] = symbol_to_allowed_directions[tile];
 
-    // Tiles always double-ended, pick a start dir that starts with a '.' and see if it leads backs to other neighbor.
+    // Tiles always double-ended, pick a start dir that begins with '.' and see if it leads backs to other neighbor.
     if (grid[pos.first + dir1.first][pos.second + dir1.second] == '.')
         dir = dir2, end = pos + dir1;
     else
@@ -122,12 +96,23 @@ bool deduce_candidates(const Pos &pos, bool exclude_loops)
 
     for (const auto &i : dirs)
     {
-        auto temp = connecting_candidates[i];
+        auto candidates_with_this_direction = connecting_candidates[i];
+        auto dir_allowed = false;
+        auto dest = pos + i;
 
-        if (is_dir_required(pos, i))
-            cand &= temp;  // Eliminate candidates that don't have what a neighbor requires.
-        else if (!is_dir_allowed(pos, i))
-            cand &= ~temp; // Eliminate candidates where a neighbor doesn't have what is required.
+        if (dest.first >= 0 && dest.first < grid.size() && dest.second >= 0 && dest.second < grid[0].size())
+        {
+            auto neighbor = grid[dest.first][dest.second];
+            auto neighbor_connects_back = neighbor != '#' && neighbor != '.' && (symbol_to_candidate[neighbor] & connecting_candidates[-i]);
+
+            dir_allowed  = neighbor == '.' || neighbor_connects_back;
+
+            if (neighbor != '.' && neighbor_connects_back)
+                cand &= candidates_with_this_direction;  // Eliminate candidates that don't have what a neighbor requires.
+        }
+
+        if (!dir_allowed)
+            cand &= ~candidates_with_this_direction; // Eliminate candidates where a neighbor doesn't have what is required.
     }
 
     // (Part Two only) If a candidate would result in a premature loop, also filter it out.
