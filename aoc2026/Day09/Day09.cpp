@@ -11,68 +11,56 @@ using Dir = std::pair<int, int>;
 
 const Dir up_dir{ -1, 0 }, down_dir{ 1, 0 }, left_dir{ 0, -1 }, right_dir{ 0, 1 };
 
-std::array<Dir, 4> dirs
-{
-    { up_dir, down_dir, left_dir, right_dir }
-};
-
 Pos operator+(const Pos &lhs, const Dir &rhs) { return { lhs.first + rhs.first, lhs.second + rhs.second }; }
 Pos operator+=(Pos &lhs, const Dir &rhs) { return lhs = lhs + rhs; }
 Dir operator-(const Dir &dir) { return Dir{ -dir.first, -dir.second }; }
 
 using Candidates = uint8_t;
-
 const Candidates no_candidates = 0x0, all_candidates = 0x3f;
 
-std::map<char, Candidates> symbol_to_candidate
+struct SymbolCharacteristics
 {
-    { '|', 1 << 0 },
-    { '-', 1 << 1 },
-    { 'F', 1 << 2 },
-    { '7', 1 << 3 },
-    { 'L', 1 << 4 },
-    { 'J', 1 << 5 }
+    Candidates cand = 0;
+    std::pair<Dir, Dir> dirs;
+    int cost = 0;
 };
 
-std::map<char, std::pair<Dir, Dir>> symbol_to_allowed_directions
+std::map<char, SymbolCharacteristics> symbols
 {
-    { '|', { up_dir,   down_dir  } },
-    { '-', { left_dir, right_dir } },
-    { 'F', { down_dir, right_dir } },
-    { '7', { down_dir, left_dir  } },
-    { 'L', { up_dir,   right_dir } },
-    { 'J', { up_dir,   left_dir  } }
+    { '|', { 0x01, { up_dir,   down_dir  },  2 } },
+    { '-', { 0x02, { left_dir, right_dir },  3 } },
+    { 'F', { 0x04, { down_dir, right_dir },  5 } },
+    { '7', { 0x08, { down_dir, left_dir  },  7 } },
+    { 'L', { 0x10, { up_dir,   right_dir }, 11 } },
+    { 'J', { 0x20, { up_dir,   left_dir  }, 13 } }
 };
 
-std::map<char, int> symbol_to_cost
+std::map<Dir, Candidates> dir_to_candidates
 {
-    { '.', 0 },
-    { '#', 0 },
-    { '|', 2 },
-    { '-', 3 },
-    { 'F', 5 },
-    { '7', 7 },
-    { 'L', 11 },
-    { 'J', 13 }
-};
-
-std::map<Dir, Candidates> connecting_candidates
-{
-    { { up_dir },    { Candidates(symbol_to_candidate['|'] | symbol_to_candidate['L'] | symbol_to_candidate['J']) } },
-    { { down_dir },  { Candidates(symbol_to_candidate['|'] | symbol_to_candidate['F'] | symbol_to_candidate['7']) } },
-    { { left_dir },  { Candidates(symbol_to_candidate['-'] | symbol_to_candidate['7'] | symbol_to_candidate['J']) } },
-    { { right_dir }, { Candidates(symbol_to_candidate['-'] | symbol_to_candidate['F'] | symbol_to_candidate['L']) } }
+    { { up_dir },    { Candidates(symbols['|'].cand | symbols['L'].cand | symbols['J'].cand) } },
+    { { down_dir },  { Candidates(symbols['|'].cand | symbols['F'].cand | symbols['7'].cand) } },
+    { { left_dir },  { Candidates(symbols['-'].cand | symbols['7'].cand | symbols['J'].cand) } },
+    { { right_dir }, { Candidates(symbols['-'].cand | symbols['F'].cand | symbols['L'].cand) } }
 };
 
 std::vector<std::string> grid;
 
+void read_data(const std::string &filename)
+{
+    std::ifstream file(filename);
+    std::string line;
+
+    while (file >> line)
+        grid.push_back(line);
+}
+    
 auto would_close_loop(Pos pos, char tile)
 {
     Dir dir;
     Pos end;
-    auto &[dir1, dir2] = symbol_to_allowed_directions[tile];
+    auto &[dir1, dir2] = symbols[tile].dirs;
 
-    // Tiles always double-ended, pick a start dir that begins with '.' and see if it leads backs to other neighbor.
+    // All tiles double-ended - pick a start dir that begins with '.', see if it leads backs to other neighbor.
     if (grid[pos.first + dir1.first][pos.second + dir1.second] == '.')
         dir = dir2, end = pos + dir1;
     else
@@ -85,7 +73,7 @@ auto would_close_loop(Pos pos, char tile)
         if (grid[pos.first][pos.second] == '.' || grid[pos.first][pos.second] == '#')
             return pos.first == end.first && pos.second == end.second;
 
-        auto &[dir1, dir2] = symbol_to_allowed_directions[grid[pos.first][pos.second]];
+        auto &[dir1, dir2] = symbols[grid[pos.first][pos.second]].dirs;
         dir = (dir1 == -dir) ? dir2 : dir1;
     }
 }
@@ -94,11 +82,10 @@ bool deduce_candidates(const Pos &pos, bool exclude_loops)
 {
     Candidates cand = all_candidates;
 
-    for (const auto &i : dirs)
+    for (const auto &[dir, candidates_with_this_direction] : dir_to_candidates)
     {
-        auto candidates_with_this_direction = connecting_candidates[i];
         auto candidates_to_reject = no_candidates;
-        auto dest = pos + i;
+        auto dest = pos + dir;
 
         if (dest.first < 0 || dest.first >= grid.size() || dest.second < 0 || dest.second >= grid[0].size())
         {
@@ -107,39 +94,31 @@ bool deduce_candidates(const Pos &pos, bool exclude_loops)
         else
         {
             auto neighbor = grid[dest.first][dest.second];
-            if (neighbor != '.')
-            {
-                candidates_to_reject = (neighbor != '#' && symbol_to_candidate[neighbor] & connecting_candidates[-i])
-                    ? ~candidates_with_this_direction : candidates_with_this_direction;
-            }
+            if (neighbor == '.')
+                continue;
+
+            candidates_to_reject = (neighbor != '#' && symbols[neighbor].cand & dir_to_candidates[-dir])
+                ? ~candidates_with_this_direction : candidates_with_this_direction;
         }
 
         cand &= ~candidates_to_reject;
     }
 
-    // (Part Two only) If a candidate would result in a premature loop, also filter it out.
     if (exclude_loops && !std::has_single_bit(cand))
-        for (auto [s, c] : symbol_to_candidate)
-            if ((c & cand) && would_close_loop(pos, s))
-                cand &= ~c;
+        for (auto [s, ch] : symbols)
+            if ((ch.cand & cand) && would_close_loop(pos, s))
+                cand &= ~ch.cand;
 
     if (!std::has_single_bit(cand))
         return false;
 
-    static const std::string symbols = "|-F7LJ";
-    grid[pos.first][pos.second] = symbols[std::countr_zero(cand)];
+    auto it = std::find_if(symbols.begin(), symbols.end(), [cand](const auto &p) { return p.second.cand == cand; });
+    grid[pos.first][pos.second] = it->first;
     return true;
 }
 
-auto solve(const std::string &filename, bool exclude_loops)
+auto solve(bool exclude_loops)
 {
-    std::ifstream file(filename);
-    std::string line;
-
-    grid.clear();
-    while (file >> line)
-        grid.push_back(line);
-
     for (auto did_something = true; did_something; )
     {
         did_something = false;
@@ -156,10 +135,9 @@ auto solve(const std::string &filename, bool exclude_loops)
     for (auto row = 0; row < grid.size(); row++)
         for (auto col = 0; col < grid[row].size(); col++)
         {
-            auto symbol_cost = symbol_to_cost[grid[row][col]];
-            auto position_factor = 1 + row + 1000 * col;
-
-            cost += symbol_cost * position_factor;
+            auto tile = grid[row][col];
+            if (tile != '.' && tile != '#')
+                cost += symbols[tile].cost * (1 + row + 1000 * col);
         }
 
     return cost;
@@ -167,10 +145,12 @@ auto solve(const std::string &filename, bool exclude_loops)
 
 int main()
 {
-    auto part1 = solve("input.txt", false);
+    read_data("input.txt");
+
+    auto part1 = solve(false);
     std::cout << "Part One: " << part1 << std::endl;
 
-    auto part2 = solve("input.txt", true);
+    auto part2 = solve(true);
     std::cout << "Part Two: " << part2 << std::endl;
 
     assert(part1 == 7987654246);
