@@ -4,71 +4,24 @@
 #include <vector>
 #include <map>
 #include <string>
-#include <optional>
 #include <cassert>
 
 struct Instruction
 {
-    char op = ' ';
-    char condition = ' ';
-    std::optional<long long> a{}, b{}, c{};
+    char op = ' ', cond_op = ' ';
+    long long val = 0, cond_val = 0;
 };
 
-using Instructions = std::vector<Instruction>;
-
-auto read_data(const std::string &filename)
-{
-    Instructions ret;
-    std::ifstream file(filename);
-    std::string line;
-
-    while (std::getline(file, line))
-    {
-        std::istringstream iss(line);
-        std::string acc, op1, op2, if_;
-        auto equals = '=', op = '+', cond_op = '<';
-        auto cond_val = 0LL;
-        Instruction in;
-
-        iss >> acc >> equals >> op1 >> in.op >> op2;
-
-        if (op1 != "acc") in.a = std::stoll(op1);
-        if (op2 != "acc") in.b = std::stoll(op2);
-
-        if (iss >> if_ >> acc >> in.condition >> cond_val)
-            in.c = cond_val;
-
-        ret.push_back(in);
-    }
-
-    return ret;
-}
-
-auto do_part1(const Instructions &instructions)
-{
-    auto acc = 2026LL;
-
-    for (auto &in : instructions)
-        if (in.condition == ' ' ||
-            ((in.condition == '<') && acc < in.c) || ((in.condition == '>') && acc > in.c))
-        {
-            auto a = in.a.value_or(acc), b = in.b.value_or(acc);
-            acc = (in.op == '+') ? (a + b) : (a - b);
-        }
-
-    return acc;
-}
-
-constexpr auto range_min = std::numeric_limits<long long>::min(), range_max = std::numeric_limits<long long>::max();
+constexpr auto range_min = LLONG_MIN, range_max = LLONG_MAX;
 
 struct Interval
 {
     long long low = 0, high = 0;
     unsigned long long count = 1;
 
-    Interval intersect(long long lower, long long upper) const
+    auto intersect(long long lower, long long upper) const
     {
-        return { std::max(low, lower), std::min(high, upper), count };
+        return Interval{ std::max(low, lower), std::min(high, upper), count };
     }
 
     auto operator+(long long value) const
@@ -90,47 +43,77 @@ struct Interval
     }
 };
 
+using Instructions = std::vector<Instruction>;
+
+auto read_data(const std::string &filename)
+{
+    Instructions retval;
+    std::ifstream file(filename);
+    std::string line;
+
+    while (std::getline(file, line))
+    {
+        std::istringstream iss(line);
+        std::string acc, op1, op2, equals, if_;
+        Instruction in;
+
+        iss >> acc >> equals >> op1 >> in.op >> op2 >> if_ >> acc >> in.cond_op >> in.cond_val;
+        in.val = std::stoll((in.op == '-') ? op1 : op2);
+        retval.push_back(in);
+    }
+
+    return retval;
+}
+
+auto do_part1(const Instructions &instructions)
+{
+    auto acc = 2026LL;
+
+    for (auto &in : instructions)
+        if (in.cond_op == ' ' || ((in.cond_op == '<') && acc < in.cond_val) || ((in.cond_op == '>') && acc > in.cond_val))
+            acc = (in.op == '+') ? (acc + in.val) : (in.val - acc);
+
+    return acc;
+}
+
 auto do_part2(const Instructions &instructions)
 {
     std::vector<Interval> intervals{ { range_min, range_max } };
 
-    for (auto &ins : instructions)
+    for (auto &in : instructions)
     {
         std::map<long long, unsigned long long> count_changes;
 
         auto record_interval = [&](Interval r)
-            {
-                if (r.low > r.high)
-                    return;
+        {
+            if (r.low > r.high)
+                return;
 
-                count_changes[r.low] += r.count;
-                if (r.high != range_max)
-                    count_changes[r.high + 1] -= r.count;
-            };
+            count_changes[r.low] += r.count;
+            if (r.high != range_max)
+                count_changes[r.high + 1] -= r.count;
+        };
 
         for (Interval r : intervals)
         {
-            if (ins.condition == '<')
+            if (in.cond_op == '<')
             {
-                record_interval(r.intersect(*ins.c, range_max));
-                if (*ins.c == range_min)
+                record_interval(r.intersect(in.cond_val, range_max));
+                if (in.cond_val == range_min)
                     continue;
 
-                r = r.intersect(range_min, *ins.c - 1);
+                r = r.intersect(range_min, in.cond_val - 1);
             }
-            else if (ins.condition == '>')
+            else if (in.cond_op == '>')
             {
-                record_interval(r.intersect(range_min, *ins.c));
-                if (*ins.c == range_max)
+                record_interval(r.intersect(range_min, in.cond_val));
+                if (in.cond_val == range_max)
                     continue;
 
-                r = r.intersect(*ins.c + 1, range_max);
+                r = r.intersect(in.cond_val + 1, range_max);
             }
 
-            auto new_interval = (ins.op == '+')
-                ? (r + (ins.a ? *ins.a : *ins.b))
-                : (ins.a ? (*ins.a - r) : (r - *ins.b));
-
+            auto new_interval = (in.op == '+') ? (r + in.val) : (in.val - r);
             record_interval(new_interval);
         }
 
@@ -154,7 +137,7 @@ auto do_part2(const Instructions &instructions)
     }
 
     for (auto &interval : intervals)
-        if (interval.low <= 2026 && 2026 <= interval.high)
+        if (interval.low <= 2026 && interval.high >= 2026)
             return interval.count;
 
     return 0ULL;
