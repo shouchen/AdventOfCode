@@ -22,7 +22,7 @@ Dir operator-(const Dir &dir) { return Dir{ -dir.first, -dir.second }; }
 
 using Candidates = uint8_t;
 
-const Candidates all_candidates = 0x3f;
+const Candidates no_candidates = 0x0, all_candidates = 0x3f;
 
 std::map<char, Candidates> symbol_to_candidate
 {
@@ -97,34 +97,36 @@ bool deduce_candidates(const Pos &pos, bool exclude_loops)
     for (const auto &i : dirs)
     {
         auto candidates_with_this_direction = connecting_candidates[i];
-        auto dir_allowed = false;
+        auto candidates_to_reject = no_candidates;
         auto dest = pos + i;
 
-        if (dest.first >= 0 && dest.first < grid.size() && dest.second >= 0 && dest.second < grid[0].size())
+        if (dest.first < 0 || dest.first >= grid.size() || dest.second < 0 || dest.second >= grid[0].size())
+        {
+            candidates_to_reject = candidates_with_this_direction;
+        }
+        else
         {
             auto neighbor = grid[dest.first][dest.second];
-            auto neighbor_connects_back = neighbor != '#' && neighbor != '.' && (symbol_to_candidate[neighbor] & connecting_candidates[-i]);
-
-            dir_allowed  = neighbor == '.' || neighbor_connects_back;
-
-            if (neighbor != '.' && neighbor_connects_back)
-                cand &= candidates_with_this_direction;  // Eliminate candidates that don't have what a neighbor requires.
+            if (neighbor != '.')
+            {
+                candidates_to_reject = (neighbor != '#' && symbol_to_candidate[neighbor] & connecting_candidates[-i])
+                    ? ~candidates_with_this_direction : candidates_with_this_direction;
+            }
         }
 
-        if (!dir_allowed)
-            cand &= ~candidates_with_this_direction; // Eliminate candidates where a neighbor doesn't have what is required.
+        cand &= ~candidates_to_reject;
     }
 
     // (Part Two only) If a candidate would result in a premature loop, also filter it out.
-    const std::string symbols = "|-F7LJ";
     if (exclude_loops && !std::has_single_bit(cand))
-        for (auto s : symbols)
-            if ((symbol_to_candidate[s] & cand) && would_close_loop(pos, s))
-                cand &= ~symbol_to_candidate[s];
+        for (auto [s, c] : symbol_to_candidate)
+            if ((c & cand) && would_close_loop(pos, s))
+                cand &= ~c;
 
     if (!std::has_single_bit(cand))
         return false;
 
+    static const std::string symbols = "|-F7LJ";
     grid[pos.first][pos.second] = symbols[std::countr_zero(cand)];
     return true;
 }
